@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tracking DO - SITTA</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+    <nav class="topbar">
+        <a class="brand" href="index.html">
+            <img class="brand-icon" src="assets/Logo_Universitas_Terbuka_(HD).png" alt="Logo Universitas Terbuka">
+            <span>Bahan Ajar UT</span>
+        </a>
+        <div class="nav-links">
+            <a href="stok.html">Inventori</a>
+            <a class="active" href="tracking.html">Delivery Order</a>
+        </div>
+    </nav>
+
+    <main id="app" class="page" v-cloak>
+        <section v-if="loading" class="empty-state">Memuat data tracking...</section>
+        <section v-else-if="loadError" class="empty-state">{{ loadError }}</section>
+
+        <template v-else>
+            <header class="page-header">
+                <div>
+                    <span class="eyebrow">Distribusi</span>
+                    <h1>Tracking Delivery Order</h1>
+                    <p class="muted">Buat data pengiriman baru, pilih paket bahan ajar, dan lihat catatan perjalanan paket.</p>
+                </div>
+                <span class="badge safe">Nomor berikutnya: {{ nomorDOBerikutnya }}</span>
+            </header>
+
+            <section class="tracking-layout">
+                <div class="panel">
+                    <h2>Form Delivery Order</h2>
+                    <ul class="error-list" v-if="errors.length">
+                        <li v-for="error in errors" v-bind:key="error">{{ error }}</li>
+                    </ul>
+
+                    <form class="form-grid" v-on:submit.prevent="tambahTracking">
+                        <div class="field">
+                            <label for="nomorDO">Nomor DO</label>
+                            <input id="nomorDO" type="text" v-bind:value="nomorDOBerikutnya" readonly>
+                        </div>
+                        <div class="field">
+                            <label for="nim">NIM</label>
+                            <input id="nim" type="text" v-model.trim="form.nim" placeholder="123456789">
+                        </div>
+                        <div class="field">
+                            <label for="nama">Nama</label>
+                            <input id="nama" type="text" v-model.trim="form.nama" placeholder="Nama mahasiswa">
+                        </div>
+                        <div class="field">
+                            <label for="ekspedisi">Pengiriman</label>
+                            <select id="ekspedisi" v-model="form.pengirimanKode">
+                                <option value="">Pilih pengiriman</option>
+                                <option v-for="item in pengirimanList" v-bind:key="item.kode" v-bind:value="item.kode">
+                                    {{ item.kode }} - {{ item.nama }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="field wide">
+                            <label for="paket">Paket Bahan Ajar</label>
+                            <select id="paket" v-model="form.paketKode">
+                                <option value="">Pilih paket</option>
+                                <option v-for="item in paket" v-bind:key="item.kode" v-bind:value="item.kode">
+                                    {{ item.kode }} - {{ item.nama }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="tanggalKirim">Tanggal Kirim</label>
+                            <input id="tanggalKirim" type="date" v-model="form.tanggalKirim">
+                        </div>
+
+                        <div class="selected-package wide" v-if="paketTerpilih">
+                            <strong>{{ paketTerpilih.kode }} - {{ paketTerpilih.nama }}</strong>
+                            <p class="helper">Total harga: {{ formatRupiah(paketTerpilih.harga) }}</p>
+                            <ul>
+                                <li v-for="kode in paketTerpilih.isi" v-bind:key="kode">{{ kode }} - {{ judulBahanAjar(kode) }}</li>
+                            </ul>
+                        </div>
+
+                        <div class="form-actions">
+                            <button class="btn primary" type="submit">Simpan DO</button>
+                            <button class="btn ghost" type="button" v-on:click="resetForm">Kosongkan</button>
+                        </div>
+                    </form>
+                    <p class="helper" v-show="pesanForm">{{ pesanForm }}</p>
+                </div>
+
+                <section>
+                    <div class="panel search-panel">
+                        <h2>Cari Nomor DO</h2>
+                        <div class="field">
+                            <label for="searchDO">Nomor DO</label>
+                            <select id="searchDO" v-model="nomorDipilih">
+                                <option value="">Pilih nomor DO</option>
+                                <option v-for="item in tracking" v-bind:key="item.nomorDO" v-bind:value="item.nomorDO">
+                                    {{ item.nomorDO }} - {{ item.nama }}
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <article class="tracking-card" v-if="trackingTerpilih">
+                        <h2>{{ trackingTerpilih.nama }}</h2>
+                        <p><strong>{{ trackingTerpilih.nomorDO }}</strong></p>
+                        <p class="badge warning card-badge">{{ trackingTerpilih.status }}</p>
+
+                        <div class="tracking-meta">
+                            <div>
+                                <span>NIM</span>
+                                <strong>{{ trackingTerpilih.nim }}</strong>
+                            </div>
+                            <div>
+                                <span>Ekspedisi</span>
+                                <strong>{{ trackingTerpilih.ekspedisi }}</strong>
+                            </div>
+                            <div>
+                                <span>Paket</span>
+                                <strong>{{ trackingTerpilih.paketKode }}</strong>
+                            </div>
+                            <div>
+                                <span>Total</span>
+                                <strong>{{ formatRupiah(trackingTerpilih.total) }}</strong>
+                            </div>
+                        </div>
+                    </article>
+
+                    <div class="timeline-panel" v-if="trackingTerpilih">
+                        <h2>Perjalanan Paket</h2>
+                        <ul class="timeline">
+                            <li v-for="item in trackingTerpilih.perjalanan" v-bind:key="item.waktu + item.keterangan">
+                                <strong>{{ item.keterangan }}</strong>
+                                <time>{{ item.waktu }}</time>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="empty-state" v-else>Pilih atau buat nomor DO untuk melihat tracking.</div>
+                </section>
+            </section>
+        </template>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="js/data-loader.js"></script>
+    <script src="js/tracking-app.js"></script>
+</body>
+
+</html>
